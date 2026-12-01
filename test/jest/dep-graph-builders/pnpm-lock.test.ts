@@ -1,8 +1,11 @@
 import { join } from 'path';
 import { existsSync, readFileSync } from 'fs';
-import { parsePnpmProject } from '../../../lib/dep-graph-builders';
+import {
+  parsePnpmProject,
+  parsePnpmWorkspaceProject,
+} from '../../../lib/dep-graph-builders';
 import { OpenSourceEcosystems } from '@snyk/error-catalog-nodejs-public';
-import { InvalidUserInputError } from '../../../lib';
+import { InvalidUserInputError, MissingPnpmImporterError } from '../../../lib';
 
 describe.each(['pnpm-lock-v5', 'pnpm-lock-v6', 'pnpm-lock-v9'])(
   'pnpm dep-graph-builder %s',
@@ -351,3 +354,56 @@ describe.each(['pnpm-lock-v5', 'pnpm-lock-v6', 'pnpm-lock-v9'])(
     });
   },
 );
+
+describe('pnpm lockfile with missing importer', () => {
+  const pkgJson = JSON.stringify({
+    name: 'member',
+    version: '1.0.0',
+    dependencies: { ms: '2.1.2' },
+  });
+  const options = {
+    includeDevDeps: false,
+    includeOptionalDeps: false,
+    strictOutOfSync: false,
+    pruneWithinTopLevelDeps: false,
+  };
+
+  it.each([
+    [
+      'v6 lockfile without a matching importer',
+      "lockfileVersion: '6.0'\n\nimporters:\n  .:\n    dependencies:\n      ms:\n        specifier: 2.1.2\n        version: 2.1.2\n",
+    ],
+    [
+      'v9 lockfile without a matching importer',
+      "lockfileVersion: '9.0'\n\nimporters:\n  .:\n    dependencies:\n      ms:\n        specifier: 2.1.2\n        version: 2.1.2\n",
+    ],
+    [
+      'v6 lockfile without importers key',
+      "lockfileVersion: '6.0'\n\ndependencies:\n  ms:\n    specifier: 2.1.2\n    version: 2.1.2\n",
+    ],
+    ['v9 lockfile without importers key', "lockfileVersion: '9.0'\n"],
+  ])('throws MissingPnpmImporterError for %s', async (_name, lockfile) => {
+    const promise = parsePnpmWorkspaceProject(
+      pkgJson,
+      lockfile,
+      options,
+      'packages/member',
+    );
+    await expect(promise).rejects.toBeInstanceOf(MissingPnpmImporterError);
+    await expect(promise).rejects.toThrow('packages/member');
+  });
+
+  it('still parses a v6 lockfile with "." under top-level dependencies', async () => {
+    const dir = join(
+      __dirname,
+      './fixtures/pnpm-lock-v6/workspace-with-dot-dep',
+    );
+    const depGraph = await parsePnpmWorkspaceProject(
+      readFileSync(join(dir, 'package.json'), 'utf8'),
+      readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8'),
+      options,
+      '.',
+    );
+    expect(depGraph.getDepPkgs().map((p) => p.name)).toContain('debug');
+  });
+});
