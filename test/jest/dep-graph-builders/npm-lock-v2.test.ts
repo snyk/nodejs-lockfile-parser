@@ -707,4 +707,48 @@ describe('bundledDependencies', () => {
     );
     expect(emnapiCoreDep).toBeDefined();
   });
+
+  it('project: bundled-deps-name-elsewhere accepts a bundled dep whose name is also in the lockfile', async () => {
+    // tslib is bundled in @tailwindcss/oxide-wasm32-wasi, and also installed
+    // at node_modules/tslib (1.14.1) and node_modules/rxjs/node_modules/tslib
+    // (2.8.1). Neither is reachable from the bundle owner, so the parser must
+    // fall back to the bundled-dependency check.
+    const fixtureName = 'bundled-deps-name-elsewhere';
+    const pkgJsonContent = readFileSync(
+      join(__dirname, `./fixtures/npm-lock-v2/${fixtureName}/package.json`),
+      'utf8',
+    );
+    const npmLockContent = readFileSync(
+      join(
+        __dirname,
+        `./fixtures/npm-lock-v2/${fixtureName}/package-lock.json`,
+      ),
+      'utf8',
+    );
+
+    const depGraph = await parseNpmLockV2Project(
+      pkgJsonContent,
+      npmLockContent,
+      {
+        includeDevDeps: false,
+        includeOptionalDeps: true,
+        pruneCycles: true,
+        strictOutOfSync: true,
+      },
+    );
+
+    const { graph } = depGraph.toJSON();
+    const tslibDepsOf = (nodeId: string) =>
+      graph.nodes
+        .find((n) => n.nodeId === nodeId)
+        ?.deps.map((d) => d.nodeId)
+        .filter((id) => id.startsWith('tslib@'));
+
+    // The bundled copy is a placeholder, and the real copies keep their edges.
+    expect(tslibDepsOf('@tailwindcss/oxide-wasm32-wasi@4.1.11')).toEqual([
+      'tslib@^2.8.0',
+    ]);
+    expect(tslibDepsOf('root-node')).toEqual(['tslib@1.14.1']);
+    expect(tslibDepsOf('rxjs@7.8.1')).toEqual(['tslib@2.8.1']);
+  });
 });

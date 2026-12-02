@@ -682,7 +682,7 @@ export const getChildNodeKey = (
 
   // Here we go through the ancestry backwards to find the nearest
   // ancestor package
-  const reversedAncestry = ancestry.reverse();
+  const reversedAncestry = [...ancestry].reverse();
   for (
     let parentIndex = 0;
     parentIndex < reversedAncestry.length;
