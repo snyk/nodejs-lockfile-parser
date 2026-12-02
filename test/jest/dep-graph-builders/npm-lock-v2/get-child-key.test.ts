@@ -72,4 +72,29 @@ describe('npm-lock-v2 getChildNodeKey', () => {
       'node_modules/find-file-up/node_modules/global-modules',
     );
   });
+
+  it('should not mutate the ancestry passed in', () => {
+    // The caller reads ancestry[ancestry.length - 1] as the parent after this
+    // returns, so reversing in place made it see the root instead.
+    const ancestry = [
+      { id: 'root-node', name: 'test-root', key: '', inBundle: false },
+      {
+        id: 'owner@1.0.0',
+        name: 'owner',
+        key: 'node_modules/owner',
+        inBundle: false,
+      },
+    ];
+    const pkgs = {
+      'node_modules/tslib': { version: '1.14.1' },
+      'node_modules/rxjs/node_modules/tslib': { version: '2.8.1' },
+    };
+    const pkgKeysByName = new Map([
+      ['tslib', ['node_modules/tslib', 'node_modules/rxjs/node_modules/tslib']],
+    ]);
+
+    getChildNodeKey('tslib', '^2.8.0', ancestry, pkgs, pkgKeysByName);
+
+    expect(ancestry.map((a) => a.name)).toEqual(['test-root', 'owner']);
+  });
 });
