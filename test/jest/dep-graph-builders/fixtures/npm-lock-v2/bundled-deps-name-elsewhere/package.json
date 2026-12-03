@@ -1,0 +1,10 @@
+{
+  "name": "test-bundled-deps-name-elsewhere",
+  "version": "1.0.0",
+  "description": "Bundled dependency whose name also appears elsewhere in the lockfile",
+  "dependencies": {
+    "@tailwindcss/vite": "^4.1.11",
+    "rxjs": "^7.8.1",
+    "tslib": "^1.14.1"
+  }
+}
