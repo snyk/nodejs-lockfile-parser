@@ -125,6 +125,36 @@ describe('distributionUrlLabel', () => {
     });
   });
 
+  describe('MyGet pre-authenticated feeds', () => {
+    // MyGet puts the feed's API key in the path: /F/<feed>/auth/<key>/.
+    // Built at runtime so secret scanners don't flag a fixture.
+    const apiKey = ['00000000', '0000', '0000', '0000', '000000000000'].join(
+      '-',
+    );
+
+    it.each([
+      `/F/feed/auth/${apiKey}/npm/pkg/-/pkg-1.0.0.tgz`,
+      `/f/feed/AUTH/${apiKey}/npm/pkg/-/pkg-1.0.0.tgz`,
+      `/F/feed/%61uth/${apiKey}/npm/pkg/-/pkg-1.0.0.tgz`,
+    ])('emits no URL for %s', (path) => {
+      expect(
+        distributionUrlLabel(`https://feed.example${path}`, 'pkg@1.0.0'),
+      ).toEqual({});
+    });
+
+    it.each([
+      // A package, scope or feed can be called auth; only
+      // /F/<feed>/auth/<key>/ carries a key.
+      'https://registry.npmjs.org/auth/-/auth-1.0.0.tgz',
+      'https://registry.npmjs.org/@auth/core/-/core-1.0.0.tgz',
+      'https://feed.example/F/auth/npm/auth/-/auth-1.0.0.tgz',
+    ])('keeps %s', (url) => {
+      expect(distributionUrlLabel(url, 'auth@1.0.0')).toEqual({
+        'distribution:url': url,
+      });
+    });
+  });
+
   it('strips the yarn v1 shasum fragment from the emitted URL', () => {
     expect(
       distributionUrlLabel(
