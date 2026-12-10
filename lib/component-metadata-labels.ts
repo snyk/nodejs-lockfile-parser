@@ -70,6 +70,28 @@ export function hashLabelsFromIntegrity(
   return labels;
 }
 
+// MyGet's pre-authenticated feeds carry the API key in the path:
+// /F/<feed>/auth/<key>/npm/. Only that shape matches.
+function hasAuthSegment(pathname: string): boolean {
+  const segments = pathname.split('/').map((segment) => {
+    try {
+      return decodeURIComponent(segment);
+    } catch {
+      return segment;
+    }
+  });
+  for (let i = 2; i + 1 < segments.length; i++) {
+    if (
+      segments[i].toLowerCase() === 'auth' &&
+      segments[i - 2].toLowerCase() === 'f' &&
+      segments[i + 1] !== ''
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Produce a `distribution:url` label from a lockfile `resolved` value when it is an
  * http(s) tarball URL. `resolved` can also be a `file:`/workspace path for local deps;
@@ -89,7 +111,7 @@ export function distributionUrlLabel(
     url = new URL(resolved);
   } catch {
     debug(
-      `resolved "${resolved}" for ${nodeId} is not a parseable URL; skipping distribution:url label`,
+      `resolved value for ${nodeId} is not a parseable URL; skipping distribution:url label`,
     );
     return {};
   }
@@ -97,7 +119,16 @@ export function distributionUrlLabel(
   // URL normalises the scheme to lowercase, so this also accepts HTTPS://, Http://, etc.
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     debug(
-      `resolved "${resolved}" for ${nodeId} is not an http(s) URL; skipping distribution:url label`,
+      `resolved value for ${nodeId} is not an http(s) URL; skipping distribution:url label`,
+    );
+    return {};
+  }
+
+  // A MyGet pre-authenticated feed URL carries its API key in the path, so it gets no label.
+  // Other tokens embedded in a path can't be recognised.
+  if (hasAuthSegment(url.pathname)) {
+    debug(
+      `resolved URL for ${nodeId} is a pre-authenticated feed URL; skipping distribution:url label`,
     );
     return {};
   }
