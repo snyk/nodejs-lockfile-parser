@@ -18,6 +18,7 @@ import {
   UnsupportedRuntimeError,
   InvalidUserInputError,
   OutOfSyncError,
+  MissingPnpmImporterError,
 } from './errors';
 import { buildDepGraphFromCliOutput } from './cli-parsers';
 
@@ -34,6 +35,7 @@ export {
   UnsupportedRuntimeError,
   InvalidUserInputError,
   OutOfSyncError,
+  MissingPnpmImporterError,
   ManifestFile,
 };
 

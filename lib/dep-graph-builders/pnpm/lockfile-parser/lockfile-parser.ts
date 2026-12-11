@@ -13,6 +13,7 @@ import * as pathUtil from 'path';
 import * as isEmpty from 'lodash.isempty';
 import * as debugModule from 'debug';
 import { UNDEFINED_VERSION } from '../constants';
+import { MissingPnpmImporterError } from '../../../errors/missing-pnpm-importer-error';
 
 const debug = debugModule('snyk-pnpm-workspaces');
 
@@ -85,6 +86,9 @@ export abstract class PnpmLockfileParser {
   ): PnpmDeps {
     let root = this.rawPnpmLock;
     if (importer) {
+      if (!Object.prototype.hasOwnProperty.call(this.importers, importer)) {
+        throw new MissingPnpmImporterError(importer);
+      }
       const { name, version } = this.workspaceArgs?.projectsVersionMap[
         importer
       ] as PnpmProject;
