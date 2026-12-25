@@ -17,11 +17,15 @@ export class LockfileV6Parser extends PnpmLockfileParser {
       ? depPath
       : depPath.substring(1);
 
-    // This is the case for scoped packages, get version based on the last occurence of '@' separator
-    // to include the '@' in the name
+    // Scoped names start with '@scope/name'; the version separator is the
+    // first '@' after the slash, not the last '@' (git URLs can contain '@').
     if (depPath.startsWith('@')) {
       // e.g. @babel/code-frame@7.24.2 -> name: @babel/code-frame and version: 7.24.2
-      const sepIndex = depPath.lastIndexOf('@');
+      const slashIndex = depPath.indexOf('/');
+      if (slashIndex === -1) {
+        return {};
+      }
+      const sepIndex = depPath.indexOf('@', slashIndex);
       if (sepIndex === -1) {
         return {};
       }
@@ -33,12 +37,15 @@ export class LockfileV6Parser extends PnpmLockfileParser {
       };
     }
 
-    // For non-scoped packages, the dependency specifier should contain only
-    // one '@', separating the name and version
-    const [name, version] = depPath.split('@');
+    // For non-scoped packages, the separator is the first '@', so versions
+    // such as git URLs may themselves contain '@'.
+    const sepIndex = depPath.indexOf('@');
+    if (sepIndex === -1) {
+      return { name: depPath };
+    }
     return {
-      name,
-      version,
+      name: depPath.substring(0, sepIndex),
+      version: depPath.substring(sepIndex + 1),
     };
   }
 

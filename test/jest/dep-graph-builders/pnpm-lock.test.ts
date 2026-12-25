@@ -4,6 +4,46 @@ import { parsePnpmProject } from '../../../lib/dep-graph-builders';
 import { OpenSourceEcosystems } from '@snyk/error-catalog-nodejs-public';
 import { InvalidUserInputError } from '../../../lib';
 
+describe('pnpm-lock-v9 scoped git dependency with @ in URL', () => {
+  it('resolves the root dependency with strictOutOfSync enabled', async () => {
+    const pkgJsonContent = JSON.stringify({
+      name: 'repro-app',
+      version: '1.0.0',
+      dependencies: {
+        '@vercel/fun':
+          'git+https://x-access-token:@github.com/zeit/fun.git#9e3f24bb5643436acecfe8a39bd9c4be37d31ea4',
+      },
+    });
+    const lockfile = `lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      '@vercel/fun':
+        specifier: git+https://x-access-token:@github.com/zeit/fun.git#9e3f24bb5643436acecfe8a39bd9c4be37d31ea4
+        version: git+https://x-access-token:@github.com/zeit/fun.git#9e3f24bb5643436acecfe8a39bd9c4be37d31ea4
+packages:
+  '@vercel/fun@git+https://x-access-token:@github.com/zeit/fun.git#9e3f24bb5643436acecfe8a39bd9c4be37d31ea4':
+    resolution: {commit: 9e3f24bb5643436acecfe8a39bd9c4be37d31ea4, repo: 'https://x-access-token:@github.com/zeit/fun.git', type: git}
+    version: 0.0.0-development
+snapshots:
+  '@vercel/fun@git+https://x-access-token:@github.com/zeit/fun.git#9e3f24bb5643436acecfe8a39bd9c4be37d31ea4': {}
+`;
+
+    const dg = await parsePnpmProject(pkgJsonContent, lockfile, {
+      includeDevDeps: false,
+      includeOptionalDeps: false,
+      strictOutOfSync: true,
+      pruneWithinTopLevelDeps: false,
+    });
+    expect(
+      dg
+        .getPkgs()
+        .map((pkg) => `${pkg.name}@${pkg.version}`)
+        .sort(),
+    ).toEqual(['@vercel/fun@0.0.0-development', 'repro-app@1.0.0']);
+  });
+});
+
 describe.each(['pnpm-lock-v5', 'pnpm-lock-v6', 'pnpm-lock-v9'])(
   'pnpm dep-graph-builder %s',
   (lockFileVersionPath) => {
