@@ -7,6 +7,68 @@ import { getYarnLockV2ChildNode } from '../../../lib/dep-graph-builders/yarn-loc
 import { PkgNode } from '../../../lib/dep-graph-builders/util';
 import { LockfileType, OutOfSyncError } from '../../../lib';
 
+describe('yarn.lock v2 root optionalDependencies', () => {
+  const pkgJson = JSON.stringify({
+    name: 'berry-opt-repro',
+    version: '1.0.0',
+    dependencies: { ms: '^2.1.3' },
+    optionalDependencies: { picocolors: '^1.1.0' },
+  });
+  const yarnLock = `__metadata:
+  version: 8
+  cacheKey: 10c0
+
+"berry-opt-repro@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "berry-opt-repro@workspace:."
+  dependencies:
+    ms: "npm:^2.1.3"
+    picocolors: "npm:^1.1.0"
+  languageName: unknown
+  linkType: soft
+
+"ms@npm:^2.1.3":
+  version: 2.1.3
+  resolution: "ms@npm:2.1.3"
+  languageName: node
+  linkType: hard
+
+"picocolors@npm:^1.1.0":
+  version: 1.1.1
+  resolution: "picocolors@npm:1.1.1"
+  languageName: node
+  linkType: hard
+`;
+
+  it('includes root optionalDependencies when includeOptionalDeps is true', async () => {
+    const dg = await parseYarnLockV2Project(pkgJson, yarnLock, {
+      includeDevDeps: false,
+      includeOptionalDeps: true,
+      strictOutOfSync: true,
+      pruneWithinTopLevelDeps: true,
+    });
+    const ids = dg
+      .getPkgs()
+      .map((pkg) => `${pkg.name}@${pkg.version}`);
+    expect(ids).toContain('ms@2.1.3');
+    expect(ids).toContain('picocolors@1.1.1');
+  });
+
+  it('omits root optionalDependencies when includeOptionalDeps is false', async () => {
+    const dg = await parseYarnLockV2Project(pkgJson, yarnLock, {
+      includeDevDeps: false,
+      includeOptionalDeps: false,
+      strictOutOfSync: true,
+      pruneWithinTopLevelDeps: true,
+    });
+    const ids = dg
+      .getPkgs()
+      .map((pkg) => `${pkg.name}@${pkg.version}`);
+    expect(ids).toContain('ms@2.1.3');
+    expect(ids).not.toContain('picocolors@1.1.1');
+  });
+});
+
 describe('yarn.lock v2 "real" projects', () => {
   describe.each([
     'git-remote-url',
