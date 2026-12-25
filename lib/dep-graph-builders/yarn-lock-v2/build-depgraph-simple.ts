@@ -36,6 +36,7 @@ export const buildDepGraphYarnLockV2Simple = async (
 
   const topLevelDeps = getTopLevelDeps(pkgJson, {
     includeDevDeps,
+    includeOptionalDeps,
   });
 
   const rootNode: PkgNode = {
