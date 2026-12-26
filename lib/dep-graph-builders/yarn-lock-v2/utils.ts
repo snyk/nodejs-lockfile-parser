@@ -169,6 +169,7 @@ export const getYarnLockV2ChildNode = (
   depInfo: {
     version: string;
     isDev: boolean;
+    isOptional?: boolean;
     alias?: {
       aliasName: string;
       aliasTargetDepName: string;
@@ -290,7 +291,11 @@ export const getYarnLockV2ChildNode = (
     const decodedResolution = decodeURIComponent(resolvedVersionFromResolution);
     const childNodeKeyFromResolution = `${name}@${decodedResolution}`;
     if (!pkgs[childNodeKeyFromResolution]) {
-      if (strictOutOfSync && !/^file:/.test(decodedResolution)) {
+      if (
+        !depInfo.isOptional &&
+        strictOutOfSync &&
+        !/^file:/.test(decodedResolution)
+      ) {
         throw new OutOfSyncError(
           childNodeKeyFromResolution,
           LockfileType.yarn2,
@@ -368,7 +373,11 @@ export const getYarnLockV2ChildNode = (
   // No resolutions
   const childNodeKey = `${name}@${depInfo.version}`;
   if (!pkgs[childNodeKey]) {
-    if (strictOutOfSync && !/^file:/.test(depInfo.version)) {
+    if (
+      !depInfo.isOptional &&
+      strictOutOfSync &&
+      !/^file:/.test(depInfo.version)
+    ) {
       throw new OutOfSyncError(childNodeKey, LockfileType.yarn2);
     } else {
       return {
