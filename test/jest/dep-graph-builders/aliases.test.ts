@@ -668,6 +668,44 @@ describe('Testing aliases for npm', () => {
     expect(pkgs.some((x) => x.name === 'lodash' && x.version === '4.17.20')).toBeTruthy();
     expect(pkgs.some((x) => x.name === 'lodash-es' && x.version === '4.17.20')).toBeTruthy();
   });
+
+  it('does not treat non-alias resolution locators as package names - yarn-lock-v4', async () => {
+    const pkgJsonContent = JSON.stringify({
+      name: 'non-alias-resolutions',
+      version: '1.0.0',
+      dependencies: {
+        pinned: '1.0.0',
+        patched: '1.0.0',
+        gitdep: '1.0.0',
+      },
+      resolutions: {
+        pinned: 'npm:1.2.3',
+        patched: 'patch:patched@npm%3A1.2.3#./patches/patched.patch',
+        gitdep: 'git@github.com:example/repo.git',
+      },
+    });
+    const yarnLockContent = `__metadata:\n  version: 8\n  cacheKey: 10c0\n`;
+
+    const newDepGraph = await parseYarnLockV2Project(
+      pkgJsonContent,
+      yarnLockContent,
+      {
+        includeDevDeps: false,
+        includeOptionalDeps: true,
+        strictOutOfSync: false,
+        pruneWithinTopLevelDeps: false,
+        honorAliases: true,
+      },
+    );
+
+    const pkgs = newDepGraph.getPkgs();
+    expect(pkgs.some((x) => x.name === 'pinned')).toBeTruthy();
+    expect(pkgs.some((x) => x.name === 'patched')).toBeTruthy();
+    expect(pkgs.some((x) => x.name === 'gitdep')).toBeTruthy();
+    expect(pkgs.some((x) => x.name === '1.2.3')).toBeFalsy();
+    expect(pkgs.some((x) => x.name === 'patch:patched')).toBeFalsy();
+    expect(pkgs.some((x) => x.name === 'git')).toBeFalsy();
+  });
 });
 
 describe.each(['pnpm-lock-v5', 'pnpm-lock-v6', 'pnpm-lock-v9'])(

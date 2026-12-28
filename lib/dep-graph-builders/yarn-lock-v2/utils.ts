@@ -289,15 +289,38 @@ export const getYarnLockV2ChildNode = (
     // to match the keys extracted from yarn.lock
     const decodedResolution = decodeURIComponent(resolvedVersionFromResolution);
     const childNodeKeyFromResolution = `${name}@${decodedResolution}`;
+    const npmAliasTargetName = (resolution?: string): string | undefined => {
+      if (!resolution || !resolution.startsWith('npm:')) return undefined;
+      const afterNpm = resolution.slice(4);
+      // A plain npm protocol range (npm:1.2.3, npm:^1.2.3) is not an alias.
+      // Alias targets have a package spec: name@range, or @scope/name[...].
+      const looksLikeAlias = afterNpm.startsWith('@')
+        ? afterNpm.includes('/')
+        : afterNpm.indexOf('@') > 0;
+      if (!looksLikeAlias) return undefined;
+      try {
+        return structUtils.stringifyIdent(
+          structUtils.parseDescriptor(afterNpm),
+        );
+      } catch (e) {
+        debug(`Error parsing npm alias target(${resolution}): ${e}`);
+        return undefined;
+      }
+    };
     const resolutionTargetName = (resolution?: string): string | undefined => {
       if (!resolution) return undefined;
       try {
-        // Lockfile `resolution` fields look like `fast-uri@npm:3.1.9`; package.json
-        // resolution values look like `npm:fast-uri@3.1.9`.
-        const descriptor = structUtils.parseDescriptor(
-          resolution.startsWith('npm:') ? resolution.slice(4) : resolution,
-        );
-        if (resolution.startsWith('npm:') || resolution.includes('@', 1)) {
+        // Lockfile `resolution` fields look like `fast-uri@npm:3.1.9`. Only
+        // accept recognized Yarn protocols so URLs (git@host:repo) and other
+        // locators containing @ are not mistaken for package names.
+        const descriptor = structUtils.parseDescriptor(resolution);
+        const protocol = structUtils.parseRange(descriptor.range).protocol;
+        if (
+          protocol &&
+          /^(?:npm|workspace|file|link|portal|patch|git|git\+ssh|git\+http|git\+https|github|https?|exec|virtual):$/.test(
+            protocol,
+          )
+        ) {
           return structUtils.stringifyIdent(descriptor);
         }
       } catch (e) {
@@ -307,7 +330,7 @@ export const getYarnLockV2ChildNode = (
     };
     const resolutionAliasName = depInfo.alias
       ? undefined
-      : resolutionTargetName(decodedResolution);
+      : npmAliasTargetName(decodedResolution);
     const useResolutionAliasName =
       !depInfo.alias &&
       resolutionAliasName !== undefined &&
