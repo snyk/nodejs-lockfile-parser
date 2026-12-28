@@ -602,6 +602,72 @@ describe('Testing aliases for npm', () => {
     // Verify the alias metadata is present (version will be from lockfile)
     expect(depGraphJson).toContain('"alias":"ms=>dry-uninstall');
   });
+
+  it('uses the resolved package name for npm alias in resolutions - yarn-lock-v4', async () => {
+    const pkgJsonContent = readFileSync(
+      join(
+        __dirname,
+        `./fixtures/aliases/yarn-lock-v4-with-resolutions/package.json`,
+      ),
+      'utf8',
+    );
+    const yarnLockContent = readFileSync(
+      join(
+        __dirname,
+        `./fixtures/aliases/yarn-lock-v4-with-resolutions/yarn.lock`,
+      ),
+      'utf8',
+    );
+
+    const newDepGraph = await parseYarnLockV2Project(
+      pkgJsonContent,
+      yarnLockContent,
+      {
+        includeDevDeps: false,
+        includeOptionalDeps: true,
+        strictOutOfSync: true,
+        pruneWithinTopLevelDeps: false,
+        honorAliases: true,
+      },
+    );
+
+    const pkgs = newDepGraph.getPkgs();
+    expect(pkgs.some((x) => x.name === 'fast-uri' && x.version === '3.1.9')).toBeTruthy();
+    expect(pkgs.some((x) => x.name === 'uri-js')).toBeFalsy();
+  });
+
+  it('keeps original and resolution-aliased packages distinct - yarn-lock-v4', async () => {
+    const pkgJsonContent = readFileSync(
+      join(
+        __dirname,
+        `./fixtures/aliases/yarn-lock-v4-with-partial-resolution-alias/package.json`,
+      ),
+      'utf8',
+    );
+    const yarnLockContent = readFileSync(
+      join(
+        __dirname,
+        `./fixtures/aliases/yarn-lock-v4-with-partial-resolution-alias/yarn.lock`,
+      ),
+      'utf8',
+    );
+
+    const newDepGraph = await parseYarnLockV2Project(
+      pkgJsonContent,
+      yarnLockContent,
+      {
+        includeDevDeps: false,
+        includeOptionalDeps: true,
+        strictOutOfSync: true,
+        pruneWithinTopLevelDeps: false,
+        honorAliases: true,
+      },
+    );
+
+    const pkgs = newDepGraph.getPkgs();
+    expect(pkgs.some((x) => x.name === 'lodash' && x.version === '4.17.20')).toBeTruthy();
+    expect(pkgs.some((x) => x.name === 'lodash-es' && x.version === '4.17.20')).toBeTruthy();
+  });
 });
 
 describe.each(['pnpm-lock-v5', 'pnpm-lock-v6', 'pnpm-lock-v9'])(

@@ -289,6 +289,30 @@ export const getYarnLockV2ChildNode = (
     // to match the keys extracted from yarn.lock
     const decodedResolution = decodeURIComponent(resolvedVersionFromResolution);
     const childNodeKeyFromResolution = `${name}@${decodedResolution}`;
+    const resolutionTargetName = (resolution?: string): string | undefined => {
+      if (!resolution) return undefined;
+      try {
+        // Lockfile `resolution` fields look like `fast-uri@npm:3.1.9`; package.json
+        // resolution values look like `npm:fast-uri@3.1.9`.
+        const descriptor = structUtils.parseDescriptor(
+          resolution.startsWith('npm:') ? resolution.slice(4) : resolution,
+        );
+        if (resolution.startsWith('npm:') || resolution.includes('@', 1)) {
+          return structUtils.stringifyIdent(descriptor);
+        }
+      } catch (e) {
+        debug(`Error parsing resolution target(${resolution}): ${e}`);
+      }
+      return undefined;
+    };
+    const resolutionAliasName = depInfo.alias
+      ? undefined
+      : resolutionTargetName(decodedResolution);
+    const useResolutionAliasName =
+      !depInfo.alias &&
+      resolutionAliasName !== undefined &&
+      resolutionAliasName !== name;
+
     if (!pkgs[childNodeKeyFromResolution]) {
       if (strictOutOfSync && !/^file:/.test(decodedResolution)) {
         throw new OutOfSyncError(
@@ -296,9 +320,16 @@ export const getYarnLockV2ChildNode = (
           LockfileType.yarn2,
         );
       } else {
+        const missingName = useResolutionAliasName
+          ? resolutionAliasName
+          : depInfo.alias
+            ? depInfo.alias.aliasTargetDepName
+            : name;
         return {
-          id: childNodeKeyFromResolution,
-          name: depInfo.alias ? depInfo.alias.aliasTargetDepName : name,
+          id: useResolutionAliasName
+            ? `${missingName}@${decodedResolution}`
+            : childNodeKeyFromResolution,
+          name: missingName,
           version: decodedResolution,
           dependencies: {},
           isDev: depInfo.isDev,
@@ -316,6 +347,11 @@ export const getYarnLockV2ChildNode = (
     }
 
     const pkgData = pkgs[childNodeKeyFromResolution];
+    const resolvedPackageName =
+      resolutionTargetName(pkgData.resolution) ?? resolutionAliasName ?? name;
+    const isReplacementAlias =
+      !depInfo.alias &&
+      resolvedPackageName !== name;
 
     const {
       version: versionFromResolution,
@@ -333,12 +369,15 @@ export const getYarnLockV2ChildNode = (
         })
       : {};
 
+    const nodeName = isReplacementAlias
+      ? resolvedPackageName
+      : depInfo.alias
+        ? depInfo.alias.aliasTargetDepName
+        : name;
+
     // Key by the resolved package name, not the parent's name, so npm aliases
     // (e.g. "alias": "npm:@scope/real-pkg@1") still match the workspace manifest.
-    const workspaceManifestFromResolution =
-      workspacePackages?.[
-        depInfo.alias ? depInfo.alias.aliasTargetDepName : name
-      ];
+    const workspaceManifestFromResolution = workspacePackages?.[nodeName];
     if (
       workspaceManifestFromResolution &&
       pkgData.resolution?.includes('@workspace:')
@@ -351,8 +390,13 @@ export const getYarnLockV2ChildNode = (
     }
 
     return {
-      id: `${name}@${versionFromResolution}`,
-      name: depInfo.alias ? depInfo.alias.aliasTargetDepName : name,
+      // Resolution aliases replace the package, so key the node by the target
+      // package name to match what is actually installed and avoid colliding
+      // with the original package elsewhere in the graph.
+      id: isReplacementAlias
+        ? `${nodeName}@${versionFromResolution}`
+        : `${name}@${versionFromResolution}`,
+      name: nodeName,
       version: versionFromResolution,
       dependencies: {
         ...formattedOptionalDependencies,

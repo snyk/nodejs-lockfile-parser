@@ -1,0 +1,12 @@
+{
+  "name": "yarn-lock-v4-with-partial-resolution-alias",
+  "version": "1.0.0",
+  "dependencies": {
+    "a": "1.0.0",
+    "b": "1.0.0",
+    "lodash": "4.17.20"
+  },
+  "resolutions": {
+    "a/lodash": "npm:lodash-es@4.17.20"
+  }
+}
