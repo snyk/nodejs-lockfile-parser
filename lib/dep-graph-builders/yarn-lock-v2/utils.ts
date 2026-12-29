@@ -289,6 +289,53 @@ export const getYarnLockV2ChildNode = (
     // to match the keys extracted from yarn.lock
     const decodedResolution = decodeURIComponent(resolvedVersionFromResolution);
     const childNodeKeyFromResolution = `${name}@${decodedResolution}`;
+    const npmAliasTargetName = (resolution?: string): string | undefined => {
+      if (!resolution || !resolution.startsWith('npm:')) return undefined;
+      const afterNpm = resolution.slice(4);
+      // A plain npm protocol range (npm:1.2.3, npm:^1.2.3) is not an alias.
+      // Alias targets have a package spec: name@range, or @scope/name[...].
+      const looksLikeAlias = afterNpm.startsWith('@')
+        ? afterNpm.includes('/')
+        : afterNpm.indexOf('@') > 0;
+      if (!looksLikeAlias) return undefined;
+      try {
+        return structUtils.stringifyIdent(
+          structUtils.parseDescriptor(afterNpm),
+        );
+      } catch (e) {
+        debug(`Error parsing npm alias target(${resolution}): ${e}`);
+        return undefined;
+      }
+    };
+    const resolutionTargetName = (resolution?: string): string | undefined => {
+      if (!resolution) return undefined;
+      try {
+        // Lockfile `resolution` fields look like `fast-uri@npm:3.1.9`. Only
+        // accept recognized Yarn protocols so URLs (git@host:repo) and other
+        // locators containing @ are not mistaken for package names.
+        const descriptor = structUtils.parseDescriptor(resolution);
+        const protocol = structUtils.parseRange(descriptor.range).protocol;
+        if (
+          protocol &&
+          /^(?:npm|workspace|file|link|portal|patch|git|git\+ssh|git\+http|git\+https|github|https?|exec|virtual):$/.test(
+            protocol,
+          )
+        ) {
+          return structUtils.stringifyIdent(descriptor);
+        }
+      } catch (e) {
+        debug(`Error parsing resolution target(${resolution}): ${e}`);
+      }
+      return undefined;
+    };
+    const resolutionAliasName = depInfo.alias
+      ? undefined
+      : npmAliasTargetName(decodedResolution);
+    const useResolutionAliasName =
+      !depInfo.alias &&
+      resolutionAliasName !== undefined &&
+      resolutionAliasName !== name;
+
     if (!pkgs[childNodeKeyFromResolution]) {
       if (strictOutOfSync && !/^file:/.test(decodedResolution)) {
         throw new OutOfSyncError(
@@ -296,9 +343,16 @@ export const getYarnLockV2ChildNode = (
           LockfileType.yarn2,
         );
       } else {
+        const missingName = useResolutionAliasName
+          ? resolutionAliasName
+          : depInfo.alias
+            ? depInfo.alias.aliasTargetDepName
+            : name;
         return {
-          id: childNodeKeyFromResolution,
-          name: depInfo.alias ? depInfo.alias.aliasTargetDepName : name,
+          id: useResolutionAliasName
+            ? `${missingName}@${decodedResolution}`
+            : childNodeKeyFromResolution,
+          name: missingName,
           version: decodedResolution,
           dependencies: {},
           isDev: depInfo.isDev,
@@ -316,6 +370,11 @@ export const getYarnLockV2ChildNode = (
     }
 
     const pkgData = pkgs[childNodeKeyFromResolution];
+    const resolvedPackageName =
+      resolutionTargetName(pkgData.resolution) ?? resolutionAliasName ?? name;
+    const isReplacementAlias =
+      !depInfo.alias &&
+      resolvedPackageName !== name;
 
     const {
       version: versionFromResolution,
@@ -333,12 +392,15 @@ export const getYarnLockV2ChildNode = (
         })
       : {};
 
+    const nodeName = isReplacementAlias
+      ? resolvedPackageName
+      : depInfo.alias
+        ? depInfo.alias.aliasTargetDepName
+        : name;
+
     // Key by the resolved package name, not the parent's name, so npm aliases
     // (e.g. "alias": "npm:@scope/real-pkg@1") still match the workspace manifest.
-    const workspaceManifestFromResolution =
-      workspacePackages?.[
-        depInfo.alias ? depInfo.alias.aliasTargetDepName : name
-      ];
+    const workspaceManifestFromResolution = workspacePackages?.[nodeName];
     if (
       workspaceManifestFromResolution &&
       pkgData.resolution?.includes('@workspace:')
@@ -351,8 +413,13 @@ export const getYarnLockV2ChildNode = (
     }
 
     return {
-      id: `${name}@${versionFromResolution}`,
-      name: depInfo.alias ? depInfo.alias.aliasTargetDepName : name,
+      // Resolution aliases replace the package, so key the node by the target
+      // package name to match what is actually installed and avoid colliding
+      // with the original package elsewhere in the graph.
+      id: isReplacementAlias
+        ? `${nodeName}@${versionFromResolution}`
+        : `${name}@${versionFromResolution}`,
+      name: nodeName,
       version: versionFromResolution,
       dependencies: {
         ...formattedOptionalDependencies,

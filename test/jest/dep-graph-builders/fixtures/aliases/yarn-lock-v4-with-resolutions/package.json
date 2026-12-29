@@ -1,0 +1,10 @@
+{
+  "name": "yarn-lock-v4-with-resolutions",
+  "version": "1.0.0",
+  "dependencies": {
+    "ajv": "6.15.0"
+  },
+  "resolutions": {
+    "uri-js": "npm:fast-uri@3.1.9"
+  }
+}
