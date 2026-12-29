@@ -674,9 +674,7 @@ describe('Testing aliases for npm', () => {
       name: 'non-alias-resolutions',
       version: '1.0.0',
       dependencies: {
-        pinned: '1.0.0',
-        patched: '1.0.0',
-        gitdep: '1.0.0',
+        parent: '1.0.0',
       },
       resolutions: {
         pinned: 'npm:1.2.3',
@@ -684,7 +682,7 @@ describe('Testing aliases for npm', () => {
         gitdep: 'git@github.com:example/repo.git',
       },
     });
-    const yarnLockContent = `__metadata:\n  version: 8\n  cacheKey: 10c0\n`;
+    const yarnLockContent = `__metadata:\n  version: 8\n  cacheKey: 10c0\n\n"parent@npm:1.0.0":\n  version: 1.0.0\n  resolution: "parent@npm:1.0.0"\n  dependencies:\n    pinned: 1.0.0\n    patched: 1.0.0\n    gitdep: 1.0.0\n`;
 
     const newDepGraph = await parseYarnLockV2Project(
       pkgJsonContent,
