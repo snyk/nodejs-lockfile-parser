@@ -2,6 +2,9 @@ import { DepGraphBuilder } from '@snyk/dep-graph';
 import {
   createNodeInfo,
   getTopLevelDeps,
+  addPrunedPkgNode,
+  buildWithLinkedDeps,
+  linkDep,
   isDevPreferringProd,
   PkgNode,
 } from '../util';
@@ -63,7 +66,7 @@ export const buildDepGraphYarnLockV2Simple = async (
     new Set<string>(),
   );
 
-  return depGraphBuilder.build();
+  return buildWithLinkedDeps(depGraphBuilder);
 };
 
 /**
@@ -137,7 +140,8 @@ const dfsVisit = async (
           prunedId,
           childNode.isDev,
         );
-        depGraphBuilder.addPkgNode(
+        addPrunedPkgNode(
+          depGraphBuilder,
           {
             name: childNode.alias ? childNode.alias.aliasName : childNode.name,
             version: childNode.version,
@@ -159,9 +163,9 @@ const dfsVisit = async (
             },
           },
         );
-        depGraphBuilder.connectDep(node.id, prunedId);
+        linkDep(depGraphBuilder, node.id, prunedId);
       } else {
-        depGraphBuilder.connectDep(node.id, childNode.id);
+        linkDep(depGraphBuilder, node.id, childNode.id);
       }
       continue;
     }
@@ -192,7 +196,7 @@ const dfsVisit = async (
         },
       },
     );
-    depGraphBuilder.connectDep(node.id, childNode.id);
+    linkDep(depGraphBuilder, node.id, childNode.id);
     localVisited.add(childNode.id);
     await dfsVisit(
       depGraphBuilder,

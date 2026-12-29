@@ -1,5 +1,12 @@
 import { DepGraphBuilder } from '@snyk/dep-graph';
-import { createNodeInfo, getTopLevelDeps, isDevPreferringProd } from '../util';
+import {
+  addPrunedPkgNode,
+  buildWithLinkedDeps,
+  linkDep,
+  createNodeInfo,
+  getTopLevelDeps,
+  isDevPreferringProd,
+} from '../util';
 import type { Overrides, PnpmProjectParseOptions } from '../types';
 import type { PackageJsonBase } from '../types';
 import { getPnpmChildNode } from './utils';
@@ -91,7 +98,7 @@ export const buildDepGraphPnpm = async (
     new Set<string>(),
   );
 
-  return depGraphBuilder.build();
+  return buildWithLinkedDeps(depGraphBuilder);
 };
 
 /**
@@ -146,7 +153,8 @@ const dfsVisit = async (
           prunedId,
           childNode.isDev,
         );
-        depGraphBuilder.addPkgNode(
+        addPrunedPkgNode(
+          depGraphBuilder,
           { name: childNode.name, version: childNode.version },
           prunedId,
           {
@@ -162,9 +170,9 @@ const dfsVisit = async (
             },
           },
         );
-        depGraphBuilder.connectDep(node.id, prunedId);
+        linkDep(depGraphBuilder, node.id, prunedId);
       } else {
-        depGraphBuilder.connectDep(node.id, childNode.id);
+        linkDep(depGraphBuilder, node.id, childNode.id);
       }
       continue;
     }
@@ -189,7 +197,7 @@ const dfsVisit = async (
         },
       },
     );
-    depGraphBuilder.connectDep(node.id, childNode.id);
+    linkDep(depGraphBuilder, node.id, childNode.id);
     localVisited.add(childNode.id);
     await dfsVisit(
       depGraphBuilder,

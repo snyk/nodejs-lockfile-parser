@@ -1,5 +1,5 @@
 import { DepGraphBuildOptions, PackageJsonBase } from './types';
-import { DepGraphBuilder } from '@snyk/dep-graph';
+import { createFromJSON, DepGraphBuilder } from '@snyk/dep-graph';
 import type { NodeInfo } from '@snyk/dep-graph/dist/core/types';
 import { NormalisedPkgs } from './types';
 import { OutOfSyncError } from '../errors';
@@ -96,6 +96,99 @@ export const isDevPreferringProd = (
     return false;
   }
   return !prodNodeIds.has(nodeId);
+};
+
+const PRUNED_SUFFIX = ':pruned';
+
+type PkgNodeArgs = Parameters<DepGraphBuilder['addPkgNode']>;
+
+// Per builder: for each parent node, the node it links to for each package, keyed by the
+// package's unpruned node id, and the ids of the `:pruned` nodes added.
+interface LinkedDeps {
+  links: Map<string, Map<string, string>>;
+  prunedNodeIds: Set<string>;
+}
+const linkedDepsByBuilder = new WeakMap<DepGraphBuilder, LinkedDeps>();
+
+const getLinkedDeps = (depGraphBuilder: DepGraphBuilder): LinkedDeps => {
+  let linkedDeps = linkedDepsByBuilder.get(depGraphBuilder);
+  if (!linkedDeps) {
+    linkedDeps = { links: new Map(), prunedNodeIds: new Set() };
+    linkedDepsByBuilder.set(depGraphBuilder, linkedDeps);
+  }
+  return linkedDeps;
+};
+
+/**
+ * Record a link from a parent to a dependency, linking the parent to each package once. If the
+ * parent links to both a package's full node and its `:pruned` copy, the full node wins.
+ * The links are connected by buildWithLinkedDeps.
+ *
+ * With pruneWithinTopLevelDeps, the simple yarn builders and the pnpm builder start a fresh
+ * visited set for each top-level dependency, but node ids are shared across the graph. A node
+ * reached from two top-level dependencies is walked twice, and its child can be already visited
+ * in one walk (linked as `:pruned`) and not in the other (linked as the full node). Keeping both
+ * links counts every path through that parent twice. A `:pruned` link is only right for the walk
+ * that made it, while the full link is right for every walk that reaches the parent, so keeping
+ * the full link loses no path.
+ */
+export const linkDep = (
+  depGraphBuilder: DepGraphBuilder,
+  parentNodeId: string,
+  depNodeId: string,
+): void => {
+  const { links } = getLinkedDeps(depGraphBuilder);
+  let parentDeps = links.get(parentNodeId);
+  if (!parentDeps) {
+    parentDeps = new Map();
+    links.set(parentNodeId, parentDeps);
+  }
+  const isPruned = depNodeId.endsWith(PRUNED_SUFFIX);
+  const unprunedId = isPruned
+    ? depNodeId.slice(0, -PRUNED_SUFFIX.length)
+    : depNodeId;
+  if (isPruned && parentDeps.has(unprunedId)) {
+    return;
+  }
+  parentDeps.set(unprunedId, depNodeId);
+};
+
+/**
+ * Add a `:pruned` node. buildWithLinkedDeps drops it if no kept link points to it, so a pruned
+ * copy whose links were all replaced by the full node is not left in the graph without a parent.
+ */
+export const addPrunedPkgNode = (
+  depGraphBuilder: DepGraphBuilder,
+  ...args: PkgNodeArgs
+): void => {
+  getLinkedDeps(depGraphBuilder).prunedNodeIds.add(args[1]);
+  depGraphBuilder.addPkgNode(...args);
+};
+
+/**
+ * Connect the links recorded with linkDep and build the graph, without any `:pruned` node
+ * that no kept link points to.
+ */
+export const buildWithLinkedDeps = (depGraphBuilder: DepGraphBuilder) => {
+  const { links, prunedNodeIds } = getLinkedDeps(depGraphBuilder);
+  linkedDepsByBuilder.delete(depGraphBuilder);
+  const unlinkedPrunedIds = new Set(prunedNodeIds);
+  for (const [parentNodeId, parentDeps] of links) {
+    for (const depNodeId of parentDeps.values()) {
+      depGraphBuilder.connectDep(parentNodeId, depNodeId);
+      unlinkedPrunedIds.delete(depNodeId);
+    }
+  }
+  const depGraph = depGraphBuilder.build();
+  if (unlinkedPrunedIds.size === 0) {
+    return depGraph;
+  }
+  // DepGraphBuilder cannot remove a node, so rebuild the graph from its JSON without them.
+  const json = depGraph.toJSON();
+  json.graph.nodes = json.graph.nodes.filter(
+    (node) => !unlinkedPrunedIds.has(node.nodeId),
+  );
+  return createFromJSON(json);
 };
 
 /**

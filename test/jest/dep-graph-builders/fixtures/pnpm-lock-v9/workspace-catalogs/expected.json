@@ -245,9 +245,6 @@
         "pkgId": "react@18.3.1",
         "deps": [
           {
-            "nodeId": "loose-envify@1.4.0:pruned"
-          },
-          {
             "nodeId": "loose-envify@1.4.0"
           }
         ],
