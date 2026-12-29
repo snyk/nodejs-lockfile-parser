@@ -3,6 +3,9 @@ import {
   createNodeInfo,
   getChildNode,
   getTopLevelDeps,
+  addPrunedPkgNode,
+  buildWithLinkedDeps,
+  linkDep,
   isDevPreferringProd,
   PkgNode,
 } from '../util';
@@ -60,7 +63,7 @@ export const buildDepGraphYarnLockV1Simple = async (
     new Set<string>(),
   );
 
-  return depGraphBuilder.build();
+  return buildWithLinkedDeps(depGraphBuilder);
 };
 
 /**
@@ -122,7 +125,8 @@ const dfsVisit = async (
           prunedId,
           childNode.isDev,
         );
-        depGraphBuilder.addPkgNode(
+        addPrunedPkgNode(
+          depGraphBuilder,
           { name: childNode.name, version: childNode.version },
           prunedId,
           {
@@ -143,9 +147,9 @@ const dfsVisit = async (
             },
           },
         );
-        depGraphBuilder.connectDep(node.id, prunedId);
+        linkDep(depGraphBuilder, node.id, prunedId);
       } else {
-        depGraphBuilder.connectDep(node.id, childNode.id);
+        linkDep(depGraphBuilder, node.id, childNode.id);
       }
       continue;
     }
@@ -175,7 +179,7 @@ const dfsVisit = async (
         },
       },
     );
-    depGraphBuilder.connectDep(node.id, childNode.id);
+    linkDep(depGraphBuilder, node.id, childNode.id);
     localVisited.add(childNode.id);
     await dfsVisit(
       depGraphBuilder,
